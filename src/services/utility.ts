@@ -1,4 +1,7 @@
 // Estrae punti dal percorso in base a intervalli di tempo
+import {checkRainForPoints} from "./weatherService.ts";
+import type {RouteData} from "./routingService.ts";
+
 export const sampleRoutePoints = (route: RouteData, intervalSeconds: number = 600) => {
     const sampled = [];
     const totalPoints = route.waypoints.length;
@@ -26,4 +29,14 @@ export const sampleRoutePoints = (route: RouteData, intervalSeconds: number = 60
     });
 
     return sampled;
+};
+
+// Funzione per calcolare il "punteggio pioggia" di un percorso
+export const getRainScore = async (route: RouteData) => {
+    const points = sampleRoutePoints(route, 600); // campionamento ogni 10 min
+    const weatherResults = await checkRainForPoints(points);
+
+    // Sommiamo i mm di pioggia previsti lungo tutto il tragitto
+    const totalRain = weatherResults.reduce((acc, p) => acc + p.precipitation, 0);
+    return { route, totalRain, weatherResults };
 };

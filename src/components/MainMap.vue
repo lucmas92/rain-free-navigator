@@ -3,15 +3,16 @@ import {ref, onMounted} from 'vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type {Location} from '../types';
-import {sampleRoutePoints} from "../services/utility.ts";
-import {getRoute} from "../services/routingService.ts";
+import {getRainScore, sampleRoutePoints} from "../services/utility.ts";
+import {getAlternativeRoutes, getRoute, type RouteData} from "../services/routingService.ts";
 import {checkRainForPoints, type WeatherCheckResult} from "../services/weatherService.ts";
 
 const emit = defineEmits(['calculate-route'])
 
 // Stato reattivo
 const mapContainer = ref<HTMLElement | null>(null);
-const avoidTolls = ref<boolean>(false);
+const avoidTolls = ref(false);
+const isEverywhereRainy = ref(false);
 const map = ref<L.Map | null>(null);
 const userLocation = ref<Location | null>(null);
 const destination = ref<Location | null>(null);
@@ -21,12 +22,48 @@ const weatherResults = ref<WeatherCheckResult[]>([]);
 let userMarker: L.Marker | null = null;
 let destinationMarker: L.Marker | null = null;
 
+const findBestRoute = async (data: { userLocation: Location, destination: Location }) => {
+  isEverywhereRainy.value = false;
+
+  // 1. Prendi tutte le alternative
+  const alternatives = await getAlternativeRoutes(data.userLocation, data.destination, {
+    avoidTolls: avoidTolls.value
+  });
+
+  // 2. Analizza il meteo per OGNI alternativa
+  const analyzedRoutes = await Promise.all(alternatives.map(getRainScore));
+
+  // 3. Ordina per pioggia (dalla meno piovosa alla più piovosa)
+  analyzedRoutes.sort((a, b) => a.totalRain - b.totalRain);
+
+  const bestOption = analyzedRoutes[0];
+
+  // 4. Controllo critico: piove ovunque?
+  if (bestOption.totalRain > 0) {
+    isEverywhereRainy.value = true;
+  }
+
+  // 5. Visualizza il migliore (bestOption.route)
+  renderRouteOnMap(bestOption.route, bestOption.totalRain > 0);
+};
+
+const renderRouteOnMap = (route: RouteData, isRainy: boolean) => {
+  L.geoJSON(route.geometry, {
+    style: {
+      color: isRainy ? '#e74c3c' : '#2ecc71', // Rosso se piove, Verde se asciutto
+      weight: 6,
+      opacity: 0.8
+    }
+  }).addTo(map.value)
+}
+
+
 const initMap = () => {
 
   if (!mapContainer.value) return;
 
   // Inizializza la mappa su Roma come default (sarà aggiornata col GPS)
-  map.value = L.map(mapContainer.value).setView([userLocation.value.lat, userLocation.value.lng], 15);
+  map.value = L.map(mapContainer.value).setView([userLocation.value!.lat, userLocation.value!.lng], 15);
 
   // Aggiungiamo i tasselli (tiles) di OpenStreetMap
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -119,13 +156,7 @@ const handleCalculateRoute = async (data: { userLocation: Location, destination:
         if (layer instanceof L.GeoJSON) map.value?.removeLayer(layer);
       });
 
-      L.geoJSON(route.geometry, {
-        style: {
-          color: isRainy ? '#e74c3c' : '#2ecc71', // Rosso se piove, Verde se asciutto
-          weight: 6,
-          opacity: 0.8
-        }
-      }).addTo(map.value);
+      renderRouteOnMap(route, isRainy)
     }
 
     // PROSSIMO STEP: Inviare questi punti all'API Meteo
@@ -144,6 +175,15 @@ onMounted(() => {
 
 <template>
   <div class="map-wrapper">
+    <div v-if="isEverywhereRainy" class="alert-warning">
+      ⚠️ Attenzione: Non è stato possibile trovare un percorso completamente asciutto.
+      Tutte le alternative prevedono precipitazioni.
+    </div>
+
+    <div v-else-if="weatherResults.length > 0" class="success-msg">
+      ✨ Percorso ottimizzato! Abbiamo trovato una strada senza pioggia.
+    </div>
+
     <div class="settings-panel">
       <label>
         <input type="checkbox" v-model="avoidTolls"/>
@@ -156,6 +196,9 @@ onMounted(() => {
       <p>Destinazione impostata!</p>
       <button @click="handleCalculateRoute({userLocation, destination })">
         Calcola percorso asciutto
+      </button>
+      <button @click="findBestRoute({userLocation, destination })">
+        Trova percorso migliore
       </button>
     </div>
   </div>
@@ -193,5 +236,15 @@ button {
   padding: 10px 20px;
   border-radius: 5px;
   cursor: pointer;
+}
+
+.alert-warning {
+  background-color: #fff3cd;
+  color: #856404;
+  border: 1px solid #ffeeba;
+  padding: 15px;
+  border-radius: 8px;
+  margin: 10px;
+  font-weight: bold;
 }
 </style>

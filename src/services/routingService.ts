@@ -51,3 +51,33 @@ export const getRoute = async (start: Location, end: Location, options: RouteOpt
         throw error;
     }
 };
+
+
+export const getAlternativeRoutes = async (
+    start: Location,
+    end: Location,
+    options: RouteOptions
+): Promise<RouteData[]> => {
+    const response = await axios.post(
+        'https://api.openrouteservice.org/v2/directions/driving-car/geojson',
+        {
+            coordinates: [[start.lng, start.lat], [end.lng, end.lat]],
+            alternative_routes: {
+                target_count: 3, // Chiediamo fino a 3 alternative
+                share_factor: 0.6
+            },
+            options: {
+                avoid_features: options.avoidTolls ? ['tollways'] : []
+            }
+        },
+        { headers: { 'Authorization': ORS_API_KEY } }
+    );
+
+    // Mappiamo le varie "features" (percorsi) restituite
+    return response.data.features.map((f: any) => ({
+        geometry: f.geometry,
+        duration: f.properties.summary.duration,
+        distance: f.properties.summary.distance,
+        waypoints: f.geometry.coordinates
+    }));
+};
