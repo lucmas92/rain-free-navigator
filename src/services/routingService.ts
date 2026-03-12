@@ -1,21 +1,11 @@
 // src/services/routingService.ts
 import axios from 'axios';
-import type { Location } from '../types';
+import type {Location, RouteData, RouteOptions} from '../types';
 
 const ORS_API_KEY = import.meta.env.VITE_ORS_API_KEY;
 const BASE_URL = 'https://api.openrouteservice.org/v2/directions/driving-car/geojson';
 
-export interface RouteData {
-    geometry: any; // GeoJSON LineString
-    duration: number; // secondi totali
-    distance: number; // metri totali
-    waypoints: any[]; // punti del percorso
-}
 
-export interface RouteOptions {
-    avoidTolls: boolean;
-    avoidHighways?: boolean;
-}
 
 export const getRoute = async (start: Location, end: Location, options: RouteOptions = { avoidTolls: false }): Promise<RouteData> => {
     try {
@@ -80,4 +70,32 @@ export const getAlternativeRoutes = async (
         distance: f.properties.summary.distance,
         waypoints: f.geometry.coordinates
     }));
+};
+
+
+export const getAutocompleteSuggestions = async (text: string): Promise<Location[]> => {
+    if (text.length < 3) return [];
+
+    try {
+        const response = await axios.get('https://api.openrouteservice.org/geocode/autocomplete', {
+            params: {
+                api_key: ORS_API_KEY,
+                text: text,
+                // CORREZIONE: La chiave deve essere una stringa tra virgolette
+                "boundary.country": 'IT',
+                size: 5
+            }
+        });
+
+        // ORS restituisce i dati nel formato GeoJSON
+        return response.data.features.map((f: any) => ({
+            lng: f.geometry.coordinates[0],
+            lat: f.geometry.coordinates[1],
+            // Utilizziamo il label che contiene l'indirizzo formattato bene
+            name: f.properties.label
+        }));
+    } catch (error) {
+        console.error("Errore nell'autocompletamento:", error);
+        return [];
+    }
 };

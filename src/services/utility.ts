@@ -1,6 +1,6 @@
 // Estrae punti dal percorso in base a intervalli di tempo
 import {checkRainForPoints} from "./weatherService.ts";
-import type {RouteData} from "./routingService.ts";
+import type {RouteData} from "../types";
 
 export const sampleRoutePoints = (route: RouteData, intervalSeconds: number = 600) => {
     const sampled = [];

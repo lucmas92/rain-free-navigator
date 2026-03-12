@@ -1,11 +1,5 @@
 import axios from 'axios';
-
-export interface WeatherCheckResult {
-    lat: number;
-    lng: number;
-    estimatedTime: Date;
-    precipitation: number; // mm di pioggia
-}
+import type {WeatherCheckResult} from "../types";
 
 export const checkRainForPoints = async (points: {lat: number, lng: number, estimatedTime: Date}[]): Promise<WeatherCheckResult[]> => {
     if (points.length === 0) return [];
@@ -25,8 +19,6 @@ export const checkRainForPoints = async (points: {lat: number, lng: number, esti
                 timezone: 'auto'
             }
         });
-
-        console.log('weather data', lats, lngs, response.data)
 
         // Se inviamo più punti, Open-Meteo restituisce un array di oggetti o un singolo oggetto
         const dataArray = Array.isArray(response.data) ? response.data : [response.data];

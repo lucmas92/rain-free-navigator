@@ -2,10 +2,11 @@
 import {ref, onMounted} from 'vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type {Location} from '../types';
+import type {Location, RouteData, WeatherCheckResult} from '../types';
 import {getRainScore, sampleRoutePoints} from "../services/utility.ts";
-import {getAlternativeRoutes, getRoute, type RouteData} from "../services/routingService.ts";
-import {checkRainForPoints, type WeatherCheckResult} from "../services/weatherService.ts";
+import {getAlternativeRoutes, getRoute} from "../services/routingService.ts";
+import {checkRainForPoints} from "../services/weatherService.ts";
+import SearchBar from "./SearchBar.vue";
 
 const emit = defineEmits(['calculate-route'])
 
@@ -54,7 +55,7 @@ const renderRouteOnMap = (route: RouteData, isRainy: boolean) => {
       weight: 6,
       opacity: 0.8
     }
-  }).addTo(map.value)
+  }).addTo(map.value as L.Map)
 }
 
 
@@ -68,7 +69,7 @@ const initMap = () => {
   // Aggiungiamo i tasselli (tiles) di OpenStreetMap
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap contributors'
-  }).addTo(map.value);
+  }).addTo(map.value as L.Map);
 
   // Gestione click sulla mappa per impostare la destinazione
   map.value.on('click', (e: L.LeafletMouseEvent) => {
@@ -100,7 +101,7 @@ const getLocation = () => {
             iconSize: [25, 41],
             iconAnchor: [12, 41]
           })
-        }).addTo(map.value!).bindPopup("Tu sei qui").openPopup();
+        }).addTo(map.value as L.Map).bindPopup("Tu sei qui").openPopup();
       }
     }
   });
@@ -120,7 +121,7 @@ const setDestination = (lat: number, lng: number) => {
           iconSize: [25, 41],
           iconAnchor: [12, 41]
         })
-      }).addTo(map.value).bindPopup("Destinazione").openPopup();
+      }).addTo(map.value as L.Map).bindPopup("Destinazione").openPopup();
     }
   }
 };
@@ -136,7 +137,7 @@ const handleCalculateRoute = async (data: { userLocation: Location, destination:
     if (map.value) {
       L.geoJSON(route.geometry, {
         style: {color: '#3498db', weight: 5, opacity: 0.7}
-      }).addTo(map.value);
+      }).addTo(map.value as L.Map);
     }
 
     // Estrai i punti per il controllo meteo
@@ -147,8 +148,6 @@ const handleCalculateRoute = async (data: { userLocation: Location, destination:
     weatherResults.value = await checkRainForPoints(pointsToCheck);
 
     const isRainy = weatherResults.value.some(p => p.precipitation >= 0.1);
-
-    console.log('isRainy', isRainy)
 
     if (map.value) {
       // Puliamo eventuali percorsi precedenti
@@ -162,6 +161,18 @@ const handleCalculateRoute = async (data: { userLocation: Location, destination:
     // PROSSIMO STEP: Inviare questi punti all'API Meteo
   } catch (err) {
     alert("Impossibile calcolare il percorso");
+  }
+};
+
+const onDestinationSelected = (place: Location) => {
+  // 1. Aggiorna lo stato della destinazione
+  destination.value = place;
+
+  // 2. Sposta la mappa e aggiorna il marker (usando la funzione setDestination che avevamo fatto)
+  setDestination(place.lat, place.lng);
+
+  if (map.value) {
+    map.value.flyTo([place.lat, place.lng], 14);
   }
 };
 
@@ -192,7 +203,11 @@ onMounted(() => {
     </div>
     <div ref="mapContainer" class="leaflet-map"></div>
 
-    <div class="info-panel" v-if="destination">
+    <div class="search-overlay">
+      <SearchBar @place-selected="onDestinationSelected" />
+    </div>
+
+    <div class="info-panel" v-if="userLocation && destination">
       <p>Destinazione impostata!</p>
       <button @click="handleCalculateRoute({userLocation, destination })">
         Calcola percorso asciutto
@@ -208,7 +223,7 @@ onMounted(() => {
 .map-wrapper {
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: 80vh;
 }
 
 .leaflet-map {
