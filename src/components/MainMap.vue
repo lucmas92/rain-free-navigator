@@ -21,11 +21,53 @@ const userLocation = ref<Location | null>(null);
 const destination = ref<Location | null>(null);
 const routes = ref<{ route: RouteData; totalRain: number; isBest: boolean; }[]>([]);
 
+// Favorites State
+const homeLocation = ref<Location | null>(null);
+const workLocation = ref<Location | null>(null);
+const settingFavorite = ref<'home' | 'work' | null>(null);
+
 // Markers & Layers
 let userMarker: L.Marker | null = null;
 let destinationMarker: L.Marker | null = null;
 let routeLayers: L.GeoJSON[] = [];
 const rainMarkers: L.Marker[] = [];
+
+// --- FAVORITES LOGIC ---
+
+const loadFavorites = () => {
+  const home = localStorage.getItem('rfn_home');
+  const work = localStorage.getItem('rfn_work');
+  if (home) homeLocation.value = JSON.parse(home);
+  if (work) workLocation.value = JSON.parse(work);
+};
+
+const saveFavorite = (type: 'home' | 'work', location: Location) => {
+  if (type === 'home') {
+    homeLocation.value = location;
+    localStorage.setItem('rfn_home', JSON.stringify(location));
+  } else {
+    workLocation.value = location;
+    localStorage.setItem('rfn_work', JSON.stringify(location));
+  }
+  settingFavorite.value = null; // Exit setting mode
+};
+
+const handleFavoriteClick = (type: 'home' | 'work') => {
+  const target = type === 'home' ? homeLocation.value : workLocation.value;
+
+  if (target) {
+    // Navigate to favorite
+    onDestinationSelected(target);
+    findBestRoute();
+  } else {
+    // Enter setting mode
+    settingFavorite.value = type;
+  }
+};
+
+const cancelSettingFavorite = () => {
+  settingFavorite.value = null;
+};
 
 // --- CORE LOGIC ---
 
@@ -170,7 +212,7 @@ const initMap = () => {
 
   map.value = L.map(mapContainer.value, {
     zoomControl: false // Hide default controls for mobile look
-  }).setView([userLocation.value!.lat, userLocation.value!.lng], 14); // Default to Rome
+  }).setView([userLocation.value?.lat || 41.9028, userLocation.value?.lng || 12.4964], 13); // Default to Rome
 
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
     attribution: '© OpenStreetMap, © CartoDB',
@@ -179,6 +221,14 @@ const initMap = () => {
   }).addTo(map.value as L.Map);
 
   map.value.on('click', (e: L.LeafletMouseEvent) => {
+    // If setting a favorite, save it instead of navigating
+    if (settingFavorite.value) {
+       // We could allow map click to set favorite, but search is better for precise addresses
+       // Let's keep consistency: map click sets destination unless overridden
+       // For now, let's allow map click to act as destination selection
+       // unless we want to force search bar.
+       // Let's assume standard behavior:
+    }
     setDestination(e.latlng.lat, e.latlng.lng);
   });
 };
@@ -209,7 +259,14 @@ const getLocation = () => {
 };
 
 const setDestination = (lat: number, lng: number) => {
-  destination.value = {lat, lng};
+  const place = { lat, lng, name: 'Selected Location' };
+
+  if (settingFavorite.value) {
+    saveFavorite(settingFavorite.value, place);
+    return;
+  }
+
+  destination.value = place;
 
   if (map.value) {
     if (destinationMarker) {
@@ -227,14 +284,20 @@ const setDestination = (lat: number, lng: number) => {
 };
 
 const onDestinationSelected = (place: Location) => {
+  if (settingFavorite.value) {
+    saveFavorite(settingFavorite.value, place);
+    return;
+  }
+
   destination.value = place;
   setDestination(place.lat, place.lng);
   if (map.value) map.value.flyTo([place.lat, place.lng], 14);
 };
 
 onMounted(() => {
+  loadFavorites();
   getLocation();
-  setTimeout(initMap, 1500);
+  setTimeout(initMap, 500); // Reduced timeout for better feel
 });
 </script>
 
@@ -243,7 +306,14 @@ onMounted(() => {
 
     <!-- Floating Search Bar -->
     <div class="search-overlay">
-      <SearchBar @place-selected="onDestinationSelected"/>
+      <SearchBar
+        @place-selected="onDestinationSelected"
+        :placeholder="settingFavorite ? `Search address for ${settingFavorite === 'home' ? 'Home' : 'Work'}...` : 'Search destination'"
+      />
+      <div v-if="settingFavorite" class="setting-mode-banner">
+        Setting {{ settingFavorite === 'home' ? 'Home' : 'Work' }} Address
+        <button @click="cancelSettingFavorite" class="cancel-btn">Cancel</button>
+      </div>
     </div>
 
     <!-- Fullscreen Map -->
@@ -254,10 +324,35 @@ onMounted(() => {
     <!-- Bottom Sheet -->
     <BottomSheet>
 
-      <!-- Empty State -->
+      <!-- Empty State / Favorites -->
       <div v-if="!destination" class="placeholder-state">
-        <h3>Where to?</h3>
-        <p>Tap the map or search to start.</p>
+        <h3 class="welcome-text">Where to?</h3>
+
+        <div class="favorites-grid">
+          <div class="fav-card" @click="handleFavoriteClick('home')">
+            <div class="fav-content">
+              <span class="fav-icon">🏠</span>
+              <div class="fav-info">
+                <span class="fav-title">Home</span>
+                <span class="fav-subtitle">{{ homeLocation ? 'Go now' : 'Tap to set' }}</span>
+              </div>
+            </div>
+            <div class="fav-arrow">→</div>
+          </div>
+
+          <div class="fav-card" @click="handleFavoriteClick('work')">
+            <div class="fav-content">
+              <span class="fav-icon">💼</span>
+              <div class="fav-info">
+                <span class="fav-title">Work</span>
+                <span class="fav-subtitle">{{ workLocation ? 'Go now' : 'Tap to set' }}</span>
+              </div>
+            </div>
+            <div class="fav-arrow">→</div>
+          </div>
+        </div>
+
+        <p class="hint-text">Tap the map or search to start.</p>
       </div>
 
       <!-- Action Panel -->
@@ -278,16 +373,7 @@ onMounted(() => {
                 :disabled="isCalculating"
             >
               <span v-if="isCalculating">Analyzing...</span>
-              <span v-else>Go Dry</span>
-            </button>
-
-            <button
-                class="primary-btn"
-                @click="findRoute"
-                :disabled="isCalculating"
-            >
-              <span v-if="isCalculating">Analyzing...</span>
-              <span v-else>Get Route</span>
+              <span v-else>Go Dry ☔</span>
             </button>
           </div>
         </section>
@@ -330,7 +416,7 @@ onMounted(() => {
 .leaflet-map {
   width: 100%;
   height: 100%;
-  z-index: 0; /* Behind everything */
+  z-index: 0;
 }
 
 .search-overlay {
@@ -338,36 +424,126 @@ onMounted(() => {
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1000; /* Above map */
+  z-index: 1000;
   width: 90%;
   max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setting-mode-banner {
+  background: #34495e;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  backdrop-filter: blur(10px);
+}
+
+.cancel-btn {
+  background: rgba(255,255,255,0.2);
+  border: none;
+  color: white;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .placeholder-state {
-  text-align: center;
-  padding: 32px 16px;
-  color: #95a5a6;
+  padding: 20px 4px;
 }
 
-.placeholder-state h3 {
-  margin-bottom: 8px;
+.welcome-text {
+  font-size: 1.5rem;
+  font-weight: 700;
   color: #2c3e50;
+  margin-bottom: 24px;
+  padding-left: 8px;
+}
+
+.favorites-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.fav-card {
+  background: white;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  border: 1px solid transparent;
+}
+
+.fav-card:active {
+  transform: scale(0.96);
+  background: #f8fbff;
+}
+
+.fav-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fav-icon {
+  font-size: 1.6rem;
+  background: #f0f4f8;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 50%;
+}
+
+.fav-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.fav-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: #2c3e50;
+}
+
+.fav-subtitle {
+  font-size: 0.8rem;
+  color: #95a5a6;
+  font-weight: 500;
+}
+
+.fav-arrow {
+  color: #bdc3c7;
+  font-weight: bold;
+}
+
+.hint-text {
+  text-align: center;
+  color: #95a5a6;
+  font-size: 0.9rem;
 }
 
 .controls-row {
   display: flex;
-  flex-direction: column;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 24px;
   padding: 0 8px;
-  row-gap: 1rem;
-}
-
-.action-buttons{
-  display: flex;
-  flex-direction: row;
-  column-gap: 1rem;
 }
 
 .primary-btn {
@@ -392,7 +568,6 @@ onMounted(() => {
   box-shadow: none;
 }
 
-/* Switch Styles */
 .toggle-switch {
   display: flex;
   align-items: center;

@@ -3,6 +3,14 @@ import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { getAutocompleteSuggestions } from '../services/routingService';
 import type { Location } from '../types';
 
+interface SearchBarProps {
+  placeholder?: string;
+}
+
+const props = withDefaults(defineProps<SearchBarProps>(), {
+  placeholder: 'Search destination'
+});
+
 const searchQuery = ref('');
 const suggestions = ref<Location[]>([]);
 const searchInput = ref<HTMLInputElement | null>(null);
@@ -46,7 +54,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyDown));
       <input
         ref="searchInput"
         v-model="searchQuery"
-        placeholder="Search destination"
+        :placeholder="props.placeholder"
         type="text"
         aria-label="Search destination"
       />
