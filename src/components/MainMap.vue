@@ -11,6 +11,7 @@ const emit = defineEmits(['calculate-route'])
 
 // Stato reattivo
 const mapContainer = ref<HTMLElement | null>(null);
+const avoidTolls = ref<boolean>(false);
 const map = ref<L.Map | null>(null);
 const userLocation = ref<Location | null>(null);
 const destination = ref<Location | null>(null);
@@ -25,11 +26,7 @@ const initMap = () => {
   if (!mapContainer.value) return;
 
   // Inizializza la mappa su Roma come default (sarà aggiornata col GPS)
-  map.value = L.map(mapContainer.value).setView([45.58586230469634, 11.39896704289817], 15);
-
-  setTimeout(() => {
-    map.value.invalidateSize();
-  }, 2000);
+  map.value = L.map(mapContainer.value).setView([userLocation.value.lat, userLocation.value.lng], 15);
 
   // Aggiungiamo i tasselli (tiles) di OpenStreetMap
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -94,7 +91,9 @@ const setDestination = (lat: number, lng: number) => {
 const handleCalculateRoute = async (data: { userLocation: Location, destination: Location }) => {
   emit('calculate-route', {userLocation, destination})
   try {
-    const route = await getRoute(data.userLocation, data.destination);
+    const route = await getRoute(data.userLocation, data.destination, {
+      avoidTolls: avoidTolls.value
+    });
 
     // Disegna il percorso sulla mappa
     if (map.value) {
@@ -136,15 +135,21 @@ const handleCalculateRoute = async (data: { userLocation: Location, destination:
 };
 
 onMounted(() => {
+  getLocation();
   setTimeout(() => {
     initMap();
   }, 1000)
-  getLocation();
 });
 </script>
 
 <template>
   <div class="map-wrapper">
+    <div class="settings-panel">
+      <label>
+        <input type="checkbox" v-model="avoidTolls"/>
+        Evita strade a pedaggio
+      </label>
+    </div>
     <div ref="mapContainer" class="leaflet-map"></div>
 
     <div class="info-panel" v-if="destination">

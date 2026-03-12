@@ -12,7 +12,12 @@ export interface RouteData {
     waypoints: any[]; // punti del percorso
 }
 
-export const getRoute = async (start: Location, end: Location): Promise<RouteData> => {
+export interface RouteOptions {
+    avoidTolls: boolean;
+    avoidHighways?: boolean;
+}
+
+export const getRoute = async (start: Location, end: Location, options: RouteOptions = { avoidTolls: false }): Promise<RouteData> => {
     try {
         const response = await axios.post(
             BASE_URL,
@@ -20,7 +25,11 @@ export const getRoute = async (start: Location, end: Location): Promise<RouteDat
                 coordinates: [
                     [start.lng, start.lat],
                     [end.lng, end.lat]
-                ]
+                ],
+                // Aggiungiamo le restrizioni qui
+                options: {
+                    avoid_features: options.avoidTolls ? ['tollways'] : []
+                }
             },
             {
                 headers: {
