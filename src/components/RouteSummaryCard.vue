@@ -80,9 +80,11 @@ const rainStatus = computed(() => {
   align-items: center;
   background: white;
   border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 12px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  padding: 10px;
+  margin-bottom: 2px;
+  margin-right: 2rem;
+  margin-left: 2rem;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
   border: 2px solid transparent;
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);

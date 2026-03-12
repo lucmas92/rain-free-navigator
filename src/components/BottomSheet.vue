@@ -26,7 +26,6 @@ const toggleSheet = () => {
 .bottom-sheet {
   position: fixed;
   bottom: 0;
-  left: 0;
   width: 100%;
   max-width: 600px;
   background: white;

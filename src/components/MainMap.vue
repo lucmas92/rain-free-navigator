@@ -4,7 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type {Location, RouteData} from '../types';
 import {getRainScore, sampleRoutePoints} from "../services/utility.ts";
-import {getAlternativeRoutes, getRoute} from "../services/routingService.ts";
+import {getRoute, getTrulyDiverseRoutes} from "../services/routingService.ts";
 import {checkRainForPoints} from "../services/weatherService.ts";
 import SearchBar from "./SearchBar.vue";
 import BottomSheet from "./BottomSheet.vue";
@@ -61,7 +61,7 @@ const handleFavoriteClick = (type: 'home' | 'work') => {
   if (target) {
     // Navigate to favorite
     onDestinationSelected(target);
-    findBestRoute();
+    findRoute();
   } else {
     // Enter setting mode
     settingFavorite.value = type;
@@ -151,7 +151,7 @@ const findBestRoute = async () => {
 
   try {
     // 1. Get Alternatives
-    const alternatives = await getAlternativeRoutes(userLocation.value, destination.value, {
+    const alternatives = await getTrulyDiverseRoutes(userLocation.value, destination.value, {
       avoidTolls: avoidTolls.value
     });
 
@@ -281,7 +281,7 @@ const addUserMarker = (lat: number, lng: number) => {
         iconSize: [25, 41],
         iconAnchor: [12, 41]
       })
-    }).addTo(map.value).bindPopup("You are here");
+    }).addTo(map.value as L.Map).bindPopup("You are here");
   }
 };
 
@@ -434,11 +434,19 @@ onMounted(() => {
           <div class="action-buttons">
             <button
                 class="primary-btn"
+                @click="findRoute"
+                :disabled="isCalculating"
+            >
+              <span v-if="isCalculating">Analyzing...</span>
+              <span v-else>Find route</span>
+            </button>
+            <button
+                class="primary-btn"
                 @click="findBestRoute"
                 :disabled="isCalculating"
             >
               <span v-if="isCalculating">Analyzing...</span>
-              <span v-else>Go Dry ☔</span>
+              <span v-else>Go Dry</span>
             </button>
           </div>
         </section>
@@ -628,10 +636,17 @@ onMounted(() => {
 
 .controls-row {
   display: flex;
+  row-gap: 1rem;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 24px;
   padding: 0 8px;
+}
+
+.action-buttons{
+  display: flex;
+  flex-direction: row;
+  column-gap: 1rem;
 }
 
 .primary-btn {
