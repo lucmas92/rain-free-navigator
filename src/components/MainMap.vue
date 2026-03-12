@@ -4,7 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type {Location, RouteData} from '../types';
 import {getRainScore, sampleRoutePoints} from "../services/utility.ts";
-import {getRoute, getTrulyDiverseRoutes} from "../services/routingService.ts";
+import {getRoute, getTrulyDiverseRoutes, openInExternalMaps} from "../services/routingService.ts";
 import {checkRainForPoints} from "../services/weatherService.ts";
 import SearchBar from "./SearchBar.vue";
 import BottomSheet from "./BottomSheet.vue";
@@ -103,6 +103,10 @@ const resetMap = () => {
   }
 };
 
+const handleStartNavigation = () => {
+  openInExternalMaps(routes.value[0].route);
+}
+
 const findRoute = async () => {
   if (!userLocation.value || !destination.value) return;
 
@@ -123,6 +127,12 @@ const findRoute = async () => {
     }));
 
     const analyzedRoute = analyzedRoutes[0]
+
+    routes.value = analyzedRoutes.map((r, index) => ({
+      ...r,
+      isBest: index === 0
+    }));
+
     renderRouteOnMap(analyzedRoute.route, analyzedRoute.totalRain);
     addRainMarkers(analyzedRoute.route);
 
@@ -432,6 +442,9 @@ onMounted(() => {
           </label>
 
           <div class="action-buttons">
+            <button @click="handleStartNavigation" class="btn-navigation">
+              🚗 Apri in Google Maps
+            </button>
             <button
                 class="primary-btn"
                 @click="findRoute"

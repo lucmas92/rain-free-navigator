@@ -161,3 +161,25 @@ export const getTrulyDiverseRoutes = async (start: Location, end: Location, opti
             };
         });
 };
+
+export const openInExternalMaps = (route: RouteData) => {
+    const coords = route.waypoints; // Array di [lng, lat]
+
+    if (coords.length < 2) return;
+
+    const start = `${coords[0][1]},${coords[0][0]}`;
+    const end = `${coords[coords.length - 1][1]},${coords[coords.length - 1][0]}`;
+
+    // Prendiamo dei punti intermedi (es. al 25%, 50% e 75% del percorso)
+    // per forzare Google Maps a seguire la nostra "rotta asciutta"
+    const p1 = coords[Math.floor(coords.length * 0.25)];
+    const p2 = coords[Math.floor(coords.length * 0.5)];
+    const p3 = coords[Math.floor(coords.length * 0.75)];
+
+    const waypoints = `${p1[1]},${p1[0]}|${p2[1]},${p2[0]}|${p3[1]},${p3[0]}`;
+
+    // URL per Google Maps (funziona su Android, iOS e Web)
+    const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${start}&destination=${end}&waypoints=${waypoints}&travelmode=driving`;
+
+    window.open(googleMapsUrl, '_blank');
+};
