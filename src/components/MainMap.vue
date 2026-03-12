@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import {ref, onMounted} from 'vue';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import type {Location} from '../types';
+import {sampleRoutePoints} from "../services/utility.ts";
+import {getRoute} from "../services/routingService.ts";
+
+const emit = defineEmits(['calculate-route'])
+
+// Stato reattivo
+const mapContainer = ref<HTMLElement | null>(null);
+const map = ref<L.Map | null>(null);
+const userLocation = ref<Location | null>(null);
+const destination = ref<Location | null>(null);
+
+// Marker per visualizzare i punti sulla mappa
+let userMarker: L.Marker | null = null;
+let destinationMarker: L.Marker | null = null;
+
+const initMap = () => {
+
+  if (!mapContainer.value) return;
+
+  // Inizializza la mappa su Roma come default (sarà aggiornata col GPS)
+  map.value = L.map(mapContainer.value).setView([45.58586230469634, 11.39896704289817], 15);
+
+  setTimeout(() => {
+    map.value.invalidateSize();
+  }, 2000);
+
+  // Aggiungiamo i tasselli (tiles) di OpenStreetMap
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(map.value);
+
+  // Gestione click sulla mappa per impostare la destinazione
+  map.value.on('click', (e: L.LeafletMouseEvent) => {
+    setDestination(e.latlng.lat, e.latlng.lng);
+  });
+};
+
+const getLocation = () => {
+  if (!navigator.geolocation) {
+    alert("Il tuo browser non supporta la geolocalizzazione");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition((position) => {
+    const {latitude, longitude} = position.coords;
+    userLocation.value = {lat: latitude, lng: longitude};
+
+    if (map.value) {
+      map.value.setView([latitude, longitude], 15);
+
+      // Aggiorna o crea il marker della posizione utente
+      if (userMarker) {
+        userMarker.setLatLng([latitude, longitude]);
+      } else {
+        userMarker = L.marker([latitude, longitude], {
+          icon: L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41]
+          })
+        }).addTo(map.value!).bindPopup("Tu sei qui").openPopup();
+      }
+    }
+  });
+};
+
+const setDestination = (lat: number, lng: number) => {
+  destination.value = {lat, lng};
+
+  if (map.value) {
+    if (destinationMarker) {
+      destinationMarker.setLatLng([lat, lng]);
+    } else {
+      destinationMarker = L.marker([lat, lng], {
+        icon: L.icon({
+          iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+          shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+          iconSize: [25, 41],
+          iconAnchor: [12, 41]
+        })
+      }).addTo(map.value).bindPopup("Destinazione").openPopup();
+    }
+  }
+};
+
+const handleCalculateRoute = async (data: { userLocation: Location, destination: Location }) => {
+  emit('calculate-route', {userLocation, destination})
+  try {
+    const route = await getRoute(data.userLocation, data.destination);
+
+    // Disegna il percorso sulla mappa
+    if (map.value) {
+      L.geoJSON(route.geometry, {
+        style: {color: '#3498db', weight: 5, opacity: 0.7}
+      }).addTo(map.value);
+    }
+
+    // Estrai i punti per il controllo meteo
+    const pointsToCheck = sampleRoutePoints(route, 900); // campioniamo ogni 15 minuti
+    console.log("Punti da controllare per la pioggia:", pointsToCheck);
+
+    // PROSSIMO STEP: Inviare questi punti all'API Meteo
+  } catch (err) {
+    alert("Impossibile calcolare il percorso");
+  }
+};
+
+onMounted(() => {
+  setTimeout(() => {
+    initMap();
+  }, 1000)
+  getLocation();
+});
+</script>
+
+<template>
+  <div class="map-wrapper">
+    <div ref="mapContainer" class="leaflet-map"></div>
+
+    <div class="info-panel" v-if="destination">
+      <p>Destinazione impostata!</p>
+      <button @click="handleCalculateRoute({userLocation, destination })">
+        Calcola percorso asciutto
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.map-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+}
+
+.leaflet-map {
+  width: 100%;
+  height: 100%;
+}
+
+.info-panel {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: white;
+  padding: 15px;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  text-align: center;
+}
+
+button {
+  background: #3498db;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+</style>
