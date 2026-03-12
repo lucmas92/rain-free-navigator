@@ -21,6 +21,9 @@ const userLocation = ref<Location | null>(null);
 const destination = ref<Location | null>(null);
 const routes = ref<{ route: RouteData; totalRain: number; isBest: boolean; }[]>([]);
 
+// Search Bar Ref
+const searchBar = ref<InstanceType<typeof SearchBar> | null>(null);
+
 // Favorites State
 const homeLocation = ref<Location | null>(null);
 const workLocation = ref<Location | null>(null);
@@ -70,6 +73,35 @@ const cancelSettingFavorite = () => {
 };
 
 // --- CORE LOGIC ---
+
+const resetMap = () => {
+  // Clear map layers
+  routeLayers.forEach(l => l.remove());
+  routeLayers = [];
+
+  rainMarkers.forEach(m => m.remove());
+  rainMarkers.length = 0;
+
+  if (destinationMarker) {
+    destinationMarker.remove();
+    destinationMarker = null;
+  }
+
+  // Reset state
+  destination.value = null;
+  routes.value = [];
+  isEverywhereRainy.value = false;
+
+  // Clear SearchBar
+  if (searchBar.value) {
+    searchBar.value.clear();
+  }
+
+  // Center on user if available
+  if (userLocation.value && map.value) {
+    map.value.setView([userLocation.value.lat, userLocation.value.lng], 13);
+  }
+};
 
 const findRoute = async () => {
   if (!userLocation.value || !destination.value) return;
@@ -306,10 +338,17 @@ onMounted(() => {
 
     <!-- Floating Search Bar -->
     <div class="search-overlay">
-      <SearchBar
-        @place-selected="onDestinationSelected"
-        :placeholder="settingFavorite ? `Search address for ${settingFavorite === 'home' ? 'Home' : 'Work'}...` : 'Search destination'"
-      />
+      <div class="search-row">
+        <SearchBar
+          ref="searchBar"
+          @place-selected="onDestinationSelected"
+          :placeholder="settingFavorite ? `Search address for ${settingFavorite === 'home' ? 'Home' : 'Work'}...` : 'Search destination'"
+        />
+        <button v-if="destination && !settingFavorite" @click="resetMap" class="clear-btn" aria-label="Clear search">
+          ✕
+        </button>
+      </div>
+
       <div v-if="settingFavorite" class="setting-mode-banner">
         Setting {{ settingFavorite === 'home' ? 'Home' : 'Work' }} Address
         <button @click="cancelSettingFavorite" class="cancel-btn">Cancel</button>
@@ -430,6 +469,29 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.clear-btn {
+  background: white;
+  border: none;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 1.2rem;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  color: #7f8c8d;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .setting-mode-banner {

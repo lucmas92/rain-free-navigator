@@ -43,6 +43,13 @@ const selectPlace = (place: Location) => {
   emit('place-selected', place);
 };
 
+const clear = () => {
+  searchQuery.value = '';
+  suggestions.value = [];
+};
+
+defineExpose({ clear });
+
 onMounted(() => window.addEventListener('keydown', handleKeyDown));
 onUnmounted(() => window.removeEventListener('keydown', handleKeyDown));
 </script>
