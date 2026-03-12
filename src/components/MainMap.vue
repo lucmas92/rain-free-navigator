@@ -242,9 +242,13 @@ const renderRouteOnMap = (route: RouteData, rainAmount: number) => {
 const initMap = () => {
   if (!mapContainer.value) return;
 
+  // Initialize map centered on user location if available, otherwise default (Rome)
+  const initialLat = userLocation.value?.lat || 41.9028;
+  const initialLng = userLocation.value?.lng || 12.4964;
+
   map.value = L.map(mapContainer.value, {
     zoomControl: false // Hide default controls for mobile look
-  }).setView([userLocation.value?.lat || 41.9028, userLocation.value?.lng || 12.4964], 13); // Default to Rome
+  }).setView([initialLat, initialLng], 13);
 
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
     attribution: '© OpenStreetMap, © CartoDB',
@@ -252,42 +256,62 @@ const initMap = () => {
     maxZoom: 20
   }).addTo(map.value as L.Map);
 
+  // Add user marker immediately if location is available
+  if (userLocation.value) {
+    addUserMarker(userLocation.value.lat, userLocation.value.lng);
+  }
+
   map.value.on('click', (e: L.LeafletMouseEvent) => {
-    // If setting a favorite, save it instead of navigating
     if (settingFavorite.value) {
-       // We could allow map click to set favorite, but search is better for precise addresses
-       // Let's keep consistency: map click sets destination unless overridden
-       // For now, let's allow map click to act as destination selection
-       // unless we want to force search bar.
-       // Let's assume standard behavior:
+       // Optional: handle map click for favorite setting
     }
     setDestination(e.latlng.lat, e.latlng.lng);
   });
 };
 
+const addUserMarker = (lat: number, lng: number) => {
+  if (!map.value) return;
+
+  if (userMarker) {
+    userMarker.setLatLng([lat, lng]);
+  } else {
+    userMarker = L.marker([lat, lng], {
+      icon: L.icon({
+        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+        iconSize: [25, 41],
+        iconAnchor: [12, 41]
+      })
+    }).addTo(map.value).bindPopup("You are here");
+  }
+};
+
 const getLocation = () => {
-  if (!navigator.geolocation) return;
+  if (!navigator.geolocation) {
+    // If geolocation not supported, still init map
+    initMap();
+    return;
+  }
 
-  navigator.geolocation.getCurrentPosition((position) => {
-    const {latitude, longitude} = position.coords;
-    userLocation.value = {lat: latitude, lng: longitude};
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const {latitude, longitude} = position.coords;
+      userLocation.value = {lat: latitude, lng: longitude};
 
-    if (map.value) {
-      map.value.setView([latitude, longitude], 15);
-
-      if (userMarker) {
-        userMarker.setLatLng([latitude, longitude]);
+      // If map is already initialized, update view and marker
+      if (map.value) {
+        map.value.setView([latitude, longitude], 15);
+        addUserMarker(latitude, longitude);
       } else {
-        userMarker = L.marker([latitude, longitude], {
-          icon: L.icon({
-            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
-            iconSize: [25, 41],
-            iconAnchor: [12, 41]
-          })
-        }).addTo(map.value as L.Map).bindPopup("You are here");
+        // If map not initialized yet (shouldn't happen with current logic, but safe to handle)
+        initMap();
       }
+    },
+    (error) => {
+      console.error("Error getting location", error);
+      // Init map anyway on default location
+      if (!map.value) initMap();
     }
-  });
+  );
 };
 
 const setDestination = (lat: number, lng: number) => {
@@ -328,8 +352,10 @@ const onDestinationSelected = (place: Location) => {
 
 onMounted(() => {
   loadFavorites();
+  // We initialize the map first, then try to get location to update it
+  // This ensures the map appears immediately even if location takes time
+  initMap();
   getLocation();
-  setTimeout(initMap, 500); // Reduced timeout for better feel
 });
 </script>
 
