@@ -244,7 +244,11 @@ const renderRouteOnMap = (route: RouteData, rainAmount: number) => {
 
   // Fit bounds
   const bounds = layer.getBounds();
-  map.value.fitBounds(bounds, {padding: [50, 50]});
+  map.value.fitBounds(bounds, {
+    paddingBottomRight: [0, 400], // 400px di spazio in basso per la Bottom Sheet
+    paddingTopLeft: [0, 50],      // 50px di margine in alto per la Search Bar
+    duration: 1.5                 // Animazione fluida
+  });
 };
 
 // --- MAP INITIALIZATION ---
