@@ -26,6 +26,8 @@ export const checkRainForPoints = async (points: {lat: number, lng: number, esti
             }
         });
 
+        console.log('weather data', lats, lngs, response.data)
+
         // Se inviamo più punti, Open-Meteo restituisce un array di oggetti o un singolo oggetto
         const dataArray = Array.isArray(response.data) ? response.data : [response.data];
 

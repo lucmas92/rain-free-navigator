@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import type {Location} from '../types';
 import {sampleRoutePoints} from "../services/utility.ts";
 import {getRoute} from "../services/routingService.ts";
+import {checkRainForPoints, type WeatherCheckResult} from "../services/weatherService.ts";
 
 const emit = defineEmits(['calculate-route'])
 
@@ -13,6 +14,7 @@ const mapContainer = ref<HTMLElement | null>(null);
 const map = ref<L.Map | null>(null);
 const userLocation = ref<Location | null>(null);
 const destination = ref<Location | null>(null);
+const weatherResults = ref<WeatherCheckResult[]>([]);
 
 // Marker per visualizzare i punti sulla mappa
 let userMarker: L.Marker | null = null;
@@ -104,6 +106,28 @@ const handleCalculateRoute = async (data: { userLocation: Location, destination:
     // Estrai i punti per il controllo meteo
     const pointsToCheck = sampleRoutePoints(route, 900); // campioniamo ogni 15 minuti
     console.log("Punti da controllare per la pioggia:", pointsToCheck);
+
+    // Controlla il meteo per ogni punto
+    weatherResults.value = await checkRainForPoints(pointsToCheck);
+
+    const isRainy = weatherResults.value.some(p => p.precipitation >= 0.1);
+
+    console.log('isRainy', isRainy)
+
+    if (map.value) {
+      // Puliamo eventuali percorsi precedenti
+      map.value.eachLayer((layer) => {
+        if (layer instanceof L.GeoJSON) map.value?.removeLayer(layer);
+      });
+
+      L.geoJSON(route.geometry, {
+        style: {
+          color: isRainy ? '#e74c3c' : '#2ecc71', // Rosso se piove, Verde se asciutto
+          weight: 6,
+          opacity: 0.8
+        }
+      }).addTo(map.value);
+    }
 
     // PROSSIMO STEP: Inviare questi punti all'API Meteo
   } catch (err) {
